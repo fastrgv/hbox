@@ -23,8 +23,6 @@ Type "7z x filename.7z" to extract the archive.
 
 
 
-
-
 # hbox -- reverse sokoban solver using Ada
 
 permalink:
@@ -35,12 +33,19 @@ https://sourceforge.net/projects/hbox4/files/latest/download
 #### What's new:
 
 
+**ver 1.4.6 -- 13dec2026**
+
+* Generally improved algorithms & coding.
+* Now abandon various puller-deadlocks (like bipartite) more quickly because they are detected by failures in the Hungarian Algorithm, which I had previously ignored. A few runtimes improved. Added 1 more for a total of 69 of 90 solved.
+
+
 **ver 1.4.5 -- 30may2026**
 
 * Simplified halfway test.
 * Removed defunct constant: utiltypes.maxpri.
 * Improved pri3 definition.
-* Now skip configurations with boxes interior to long tunnels. This optimization added 2 more solvable puzzles for a total of 68 out of 90.
+* Now skip configurations with boxes interior to long tunnels.
+* Changes added 3 more solvable puzzles for a total of 68 out of 90.
 
 
 **ver 1.4.4 -- 23apr2026**
@@ -131,7 +136,15 @@ EG: hbox games/Sladkey.sok 22 5.5 10
 
 indicates method 0 but using "baseline" single priority measure for comparison purposes.
 
--------------------------------------------------------------------------------
+--------------------------------------------------------------------------
+* A large puzzle might require increasing stacksize because the solution output routine is recursive.
+
+On linux, it is sufficient to do this:
+	ulimit -s 65536
+which sets stacksize to 64Mb. 
+The default on my linux system is 8Mb.
+
+--------------------------------------------------------------------------
 
 There are many puzzles this algorithm will not solve due to time or memory limits, so the embedded memory limiter will exit gracefully when memory usage exceeds the preset limit, OR if actual available memory has been reduced to less than 5% of the original amount.
 
@@ -149,26 +162,28 @@ A self balancing splaytree is used to test whether a given configuration was see
 
 The first 4 priority measures are pretty straight forward.  They were suggested by the "Festival" algorithm description, and adapted to allow rapid evaluations:
 
-* pri1: Nboxes - NboxesOnGoals.........0 means all boxes on goals
-* pri2: Ncorrals - 1				.........0 means only 1 corral, i.e. pusher is free to roam
+* pri1: Nboxes - NboxesOnGoals.........0 means all boxes on goals (persistent)
+* pri2: Ncorrals - 1				.........0 means only 1 corral, i.e. pusher/puller is free to roam
 * pri3: NblockedDoors			.........Number of blocked doorways
-* pri4: NblockedBoxes			.........0 means all boxes are pullable; i.e. movable
+* pri4: NblockedBoxes			.........0 means all boxes are movable; i.e. pullable
 
-* pri5: Furthest-Boxes First   .........prioritizes boxes further from their goals
-* pri5a: Average Distances from unboxed-goals to ungoaled-boxes (Ok for non-hungarian)
+* pri5f: Furthest-Boxes First .........prioritizes boxes further from their goals
+* pri5n: Nearest-Boxes First  .........(Reverse) prioritizes boxes nearer their goals
 
-* pri6: Exploratory				.........drives exploration of alternate, promising configurations
+* pri5a: Avg Manhattan        .......Avg Distances from unboxed-goals to ungoaled-boxes (persistent)
+
+* pri6: Exploratory				.........drives exploration of alternate, promising configs (persistent)
 
 Note that priority measure #1 counts a box as being on a goal only if it lies on its Hungarian-assigned goal, except when non-Hungarian solution methods are used.
 
 Note pri#4: The number of moveable boxes in the current configuration is used as as an estimate for each immediate succesor configuration. This estimate might degrade slightly if inertia is used (meth 1 or 2), but it is still superior to other approximation methods (Mar2026).
 
 
-Note also that pri5 and pri6 are not available for nonHungarian method #2.
+Note also that pri5f, pri5n, and pri6 are not available for nonHungarian methods, but pri5a is.
 
-All 6 priority measures are small non-negative integers (1..60) to be minimized. So it often occurs that there are many candidate nodes of the search-tree with the same measure. 
+All 6 priority measures are small non-negative integers to be minimized. So it often occurs that there are many candidate nodes of the search-tree with the same measure. 
 
-So to help distinguish those that are more promising, a secondary priority measure [pri0] is used that counts the total box-pulls to reach the current configuration, **PLUS** the Hungarian-Algorithm-based estimate (HunEst) of the remaining number of pulls. I.E.
+So to help distinguish those that are more promising, a secondary priority measure [pri0] is used that counts the total box-pulls to reach the current configuration, **PLUS** the Hungarian-Algorithm-based estimate (HunEst) of the [minimum] remaining number of pulls. I.E.
 
 * pri0 := #pulls + HunEst
 
@@ -211,7 +226,7 @@ The 6th priority measure, pri6, works to promote "meandering". It is defined as 
 * pri6 = HunEst
 * persists beyond "halfway"
 
-where HunEst is the hungarian estimated number of moves to solution.
+where HunEst is the hungarian estimated minimum number of moves to solution.
 
 Pri6 is a "neutral" estimator of merit that does not penalize past moves & pushes, thus encouraging "safe" explorations. Pri2, pri3, & pri4 might stifle proper endgame maneuvers that require closing doors to rooms, and access to boxes on goals, so are not neutral estimators of merit when used late in the solution.
 
@@ -297,8 +312,8 @@ Dynamic programming allows efficient determination of box-valid locations and th
 ### Hungarian Matching Algorithm
 This fully functional implementation of the Hungarian algorithm provides valid, one-to-one pairings between boxes and goals for each intermediate box-layout, and provides realistic estimates [admissible & consistent] of the number of box-moves remaining to completion. The power of this heuristic can be seen when it is swapped out; i.e. when the secondary priority measure is changed from (moves + estimated-future-moves) to just (moves), the solver is still functional, and even faster on a some puzzles, but is significantly impaired on many others.
 
-* admissible means: heuristic(x,goal) <= actualCost(x,goal)
-* consistent[monotone] means: h(x,g) <= actualCost(x,y)+h(y,g)
+* "admissible" means: heuristic(x,goal) <= actualCost(x,goal)
+* "consistent" [monotone] means: h(x,g) <= actualCost(x,y)+h(y,g)
 
 Note that consistent => admissible assuming h(g,g)=0.
 
@@ -313,7 +328,7 @@ The algorithm used here was copied on 20sep18 from: https://users.cs.duke.edu/~b
 
 ## What's so great about this app?
 
-By today's standards, this is just a moderately capable sokoban solver, solving 68 of the original 90 (RollingStone solved 59, but with much higher quality solutions). What makes it so interesting and unique is its simplicity and utter ignorance! It is unlikely that you will find another sokoban solver in this category that knows LESS about the game of sokoban, with the sole exception of Curry. Only the heuristics use domain-knowledge. Of course, this domain ignorance was a deliberate design choice.
+By today's standards, this is just a moderately capable sokoban solver, solving 69 of the original 90 (RollingStone solved 59, but with much higher quality solutions). What makes it so interesting and unique is its simplicity and utter ignorance! It is unlikely that you will find another sokoban solver in this category that knows LESS about the game of sokoban, with the sole exception of Curry. Only the heuristics use domain-knowledge. Of course, this domain ignorance was a deliberate design choice.
 
 The deliberately minimalistic regimen AVOIDS:
 
@@ -365,19 +380,18 @@ This app is still experimental. The number of method options has gotten out of c
 
 
 
-## Xsokoban Levels Solved (updated Apr 2026):
+## Xsokoban Levels Solved (updated May 2026):
 
-Hbox currently solves 68 of 90 puzzles.
+Hbox currently solves 69 of 90 puzzles.
 
-See ~/docs/runtimes-v145-3jun26.txt for solve times in seconds.
+See ~/docs/runtimes-v145-18nov26.txt for solve times in seconds.
 
 
 
 ## "Small" test set of 200
 
-Hbox solves 191/200 puzzles from this set.
-See ~/hbox/batchRuns/small_22feb/ for the output files.
-See ~/hbox/docs/SmallScore22feb26.txt for a summary.
+Hbox solves 189/200 puzzles from this set, mostly using method #1.
+See ~/hbox/batchRuns/small20nov26/ for the output files.
 
 
 ## Build Instructions:
@@ -590,6 +604,10 @@ puzzle, sokoban, solver
 * now deliver a Windows executable [runs fine under Wine]
 
 **ver 1.0.0 -- 08feb2021**
+* Initial release
+
+
+
 * Initial release
 
 
