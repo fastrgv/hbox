@@ -2,7 +2,7 @@
 
 Here is a link to all source code and builds:
 
-https://github.com/fastrgv/hbox/releases/download/v1.4.5/hb30may26.7z
+https://github.com/fastrgv/hbox/releases/download/v1.4.6/hb13dec26.7z
 
 Type "7z x filename.7z" to extract the archive.
 
